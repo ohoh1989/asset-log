@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="資產紀錄" />
+  <title>資產紀錄</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f8;
+      --card: #ffffff;
+      --text: #1f2328;
+      --muted: #656d76;
+      --border: #e5e7eb;
+      --accent: #2f5e4e;
+      --pnl-pos: #d93025; /* 台股紅漲 */
+      --pnl-neg: #188038; /* 台股綠跌 */
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      padding: 16px 16px 36px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      max-width: 560px;
+      margin-inline: auto;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding: 4px 2px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      font-size: 1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .icon-btn:active { background: #e9ecef; }
+    .icon-btn.loading { animation: spin 0.9s linear infinite; color: var(--accent); border-color: var(--accent); }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* Range Selector */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #e9ecef;
+      border-radius: 10px;
+      padding: 3px;
+      margin-bottom: 16px;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      padding: 8px 0;
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--muted);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .segmented button.active {
+      background: var(--card);
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      border: 1px solid rgba(0,0,0,0.03);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      font-size: 0.88rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .card-value {
+      font-size: 1.35rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 195px;
+      width: 100%;
+    }
+
+    /* Footer status */
+    .status-bar {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    /* Modal (齒輪設定視窗) */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.35);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 1000;
+    }
+    .modal-overlay.show { display: flex; }
+
+    .modal {
+      background: var(--card);
+      width: 100%;
+      max-width: 400px;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .modal-title {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .modal-close {
+      background: transparent;
+      border: none;
+      font-size: 1.3rem;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 0 4px;
+      line-height: 1;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .form-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.88rem;
+      color: var(--text);
+      background: #fafafa;
+      outline: none;
+    }
+    .form-input:focus {
+      border-color: var(--accent);
+      background: #fff;
+    }
+
+    .form-hint {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin: 6px 0 16px;
+      line-height: 1.45;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 9px 16px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-secondary {
+      background: #f0f2f4;
+      color: var(--text);
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-danger-text {
+      background: transparent;
+      color: #d93025;
+      margin-right: auto;
+      padding-left: 0;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(31, 35, 40, 0.9);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 0.82rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 1100;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>資產趨勢</h1>
+    <div class="header-actions">
+      <button id="refreshBtn" class="icon-btn" title="手動更新今日數據" aria-label="手動更新">↻</button>
+      <button id="settingsBtn" class="icon-btn" title="設定 GAS URL" aria-label="設定">⚙</button>
+    </div>
+  </header>
+
+  <div class="segmented" role="tablist">
+    <button data-range="5" class="active">近 5 日</button>
+    <button data-range="10">近 10 日</button>
+    <button data-range="20">近 20 日</button>
+  </div>
+
+  <!-- 總資產卡片 -->
+  <section class="card">
+    <div class="card-header">
+      <span class="card-title">總資產</span>
+      <span id="latestAssets" class="card-value">--</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="assetsChart"></canvas>
+    </div>
+  </section>
+
+  <!-- 證券損益卡片 -->
+  <section class="card">
+    <div class="card-header">
+      <span class="card-title">證券損益</span>
+      <span id="latestPnl" class="card-value">--</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="pnlChart"></canvas>
+    </div>
+  </section>
+
+  <div id="statusBar" class="status-bar">尚未設定連線網址</div>
+
+  <!-- 設定 Modal -->
+  <div id="settingsModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="settingsTitle" class="modal-title">連線設定</h2>
+        <button id="closeSettingsBtn" class="modal-close" aria-label="關閉">&times;</button>
+      </div>
+      <label for="gasUrlInput" class="form-label">GAS Web App URL</label>
+      <input
+        id="gasUrlInput"
+        type="url"
+        class="form-input"
+        placeholder="https://script.google.com/macros/s/.../exec"
+        autocomplete="off"
+      />
+      <p class="form-hint">
+        網址僅儲存在此裝置的瀏覽器（localStorage），不會上傳至 GitHub，保障隱私安全。
+      </p>
+      <div class="modal-actions">
+        <button id="clearUrlBtn" class="btn btn-danger-text" type="button">清除</button>
+        <button id="cancelSettingsBtn" class="btn btn-secondary" type="button">取消</button>
+        <button id="saveSettingsBtn" class="btn btn-primary" type="button">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const STORAGE_KEY_GAS_URL = 'asset_log_gas_url';
+
+    let allData = [];
+    let currentRange = 5;
+    let assetsChart = null;
+    let pnlChart = null;
+
+    const refreshBtn = document.getElementById('refreshBtn');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsModal = document.getElementById('settingsModal');
+    const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    const cancelSettingsBtn = document.getElementById('cancelSettingsBtn');
+    const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+    const clearUrlBtn = document.getElementById('clearUrlBtn');
+    const gasUrlInput = document.getElementById('gasUrlInput');
+
+    const statusBar = document.getElementById('statusBar');
+    const latestAssetsEl = document.getElementById('latestAssets');
+    const latestPnlEl = document.getElementById('latestPnl');
+    const toastEl = document.getElementById('toast');
+
+    function getGasUrl() {
+      return (localStorage.getItem(STORAGE_KEY_GAS_URL) || '').trim();
+    }
+
+    function openSettingsModal() {
+      gasUrlInput.value = getGasUrl();
+      settingsModal.classList.add('show');
+    }
+
+    function closeSettingsModal() {
+      settingsModal.classList.remove('show');
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    // 初始化
+    document.addEventListener('DOMContentLoaded', () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+
+      document.querySelectorAll('.segmented button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.segmented button').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentRange = Number(btn.dataset.range);
+          renderCharts();
+        });
+      });
+
+      refreshBtn.addEventListener('click', triggerManualSnapshot);
+
+      // 齒輪設定事件
+      settingsBtn.addEventListener('click', openSettingsModal);
+      closeSettingsBtn.addEventListener('click', closeSettingsModal);
+      cancelSettingsBtn.addEventListener('click', closeSettingsModal);
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) closeSettingsModal();
+      });
+
+      saveSettingsBtn.addEventListener('click', () => {
+        const val = gasUrlInput.value.trim();
+        if (!val) {
+          showToast('請輸入有效的 GAS URL');
+          return;
+        }
+        localStorage.setItem(STORAGE_KEY_GAS_URL, val);
+        closeSettingsModal();
+        showToast('已儲存設定');
+        fetchHistory();
+      });
+
+      clearUrlBtn.addEventListener('click', () => {
+        localStorage.removeItem(STORAGE_KEY_GAS_URL);
+        gasUrlInput.value = '';
+        allData = [];
+        renderCharts();
+        statusBar.textContent = '尚未設定連線網址，請點右上角 ⚙ 設定';
+        showToast('已清除網址');
+        closeSettingsModal();
+      });
+
+      // 啟動時檢查是否已設定 URL
+      if (!getGasUrl()) {
+        statusBar.textContent = '請點右上角 ⚙ 設定 GAS Web App URL';
+        openSettingsModal();
+      } else {
+        fetchHistory();
+      }
+    });
+
+    async function fetchHistory() {
+      const gasUrl = getGasUrl();
+      if (!gasUrl) {
+        statusBar.textContent = '請點右上角 ⚙ 設定 GAS Web App URL';
+        openSettingsModal();
+        return;
+      }
+
+      try {
+        statusBar.textContent = '資料讀取中…';
+        const res = await fetch(`${gasUrl}?action=history`);
+        const json = await res.json();
+        if (json.status !== 'ok') throw new Error(json.message || '讀取失敗');
+
+        allData = json.data || [];
+        renderCharts();
+        updateStatusText();
+      } catch (err) {
+        statusBar.textContent = `讀取失敗：${err.message}`;
+      }
+    }
+
+    async function triggerManualSnapshot() {
+      const gasUrl = getGasUrl();
+      if (!gasUrl) {
+        showToast('請先設定 GAS URL');
+        openSettingsModal();
+        return;
+      }
+
+      if (refreshBtn.classList.contains('loading')) return;
+      refreshBtn.classList.add('loading');
+      try {
+        const res = await fetch(`${gasUrl}?action=snapshot`);
+        const json = await res.json();
+        if (json.status !== 'ok') throw new Error(json.message || '更新失敗');
+
+        allData = json.data || [];
+        renderCharts();
+        updateStatusText();
+        showToast('已更新今日最新數據');
+      } catch (err) {
+        showToast(`更新失敗：${err.message}`);
+      } finally {
+        refreshBtn.classList.remove('loading');
+      }
+    }
+
+    function updateStatusText() {
+      if (!allData.length) {
+        statusBar.textContent = '尚無歷史紀錄';
+        return;
+      }
+      const last = allData[allData.length - 1];
+      statusBar.textContent = `最後紀錄日期：${last.date}（共 ${allData.length} 筆）`;
+    }
+
+    function renderCharts() {
+      if (!allData.length) {
+        latestAssetsEl.textContent = '--';
+        latestPnlEl.textContent = '--';
+        latestPnlEl.style.color = 'var(--text)';
+        if (assetsChart) { assetsChart.destroy(); assetsChart = null; }
+        if (pnlChart) { pnlChart.destroy(); pnlChart = null; }
+        return;
+      }
+
+      const slice = allData.slice(-currentRange);
+      const labels = slice.map(d => d.date.slice(5).replace('-', '/')); // 顯示 MM/DD
+      const assetsData = slice.map(d => d.totalAssets);
+      const pnlData = slice.map(d => d.stockPnl);
+
+      // 更新最新數字顯示
+      const latest = slice[slice.length - 1];
+      latestAssetsEl.textContent = latest.totalAssets.toLocaleString();
+
+      const pnlPrefix = latest.stockPnl > 0 ? '+' : '';
+      latestPnlEl.textContent = `${pnlPrefix}${latest.stockPnl.toLocaleString()}`;
+      latestPnlEl.style.color = latest.stockPnl > 0 ? 'var(--pnl-pos)' : (latest.stockPnl < 0 ? 'var(--pnl-neg)' : 'var(--text)');
+
+      // 1. 總資產折線圖
+      if (assetsChart) assetsChart.destroy();
+      assetsChart = new Chart(document.getElementById('assetsChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data: assetsData,
+            borderColor: '#2f5e4e',
+            backgroundColor: 'rgba(47, 94, 78, 0.08)',
+            borderWidth: 2.2,
+            pointRadius: 3.5,
+            pointBackgroundColor: '#2f5e4e',
+            fill: true,
+            tension: 0.25
+          }]
+        },
+        options: commonChartOptions(false)
+      });
+
+      // 2. 證券損益折線圖（含 y=0 基準線）
+      if (pnlChart) pnlChart.destroy();
+      const zeroLinePlugin = {
+        id: 'zeroLine',
+        afterDraw(chart) {
+          const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+          if (y.min <= 0 && y.max >= 0) {
+            const yZero = y.getPixelForValue(0);
+            ctx.save();
+            ctx.beginPath();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = '#9ca3af';
+            ctx.lineWidth = 1;
+            ctx.moveTo(left, yZero);
+            ctx.lineTo(right, yZero);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      };
+
+      pnlChart = new Chart(document.getElementById('pnlChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data: pnlData,
+            borderColor: '#4b5563',
+            backgroundColor: 'rgba(75, 85, 99, 0.06)',
+            borderWidth: 2.2,
+            pointRadius: 3.5,
+            pointBackgroundColor: pnlData.map(v => v >= 0 ? '#d93025' : '#188038'),
+            fill: false,
+            tension: 0.25
+          }]
+        },
+        options: commonChartOptions(true),
+        plugins: [zeroLinePlugin]
+      });
+    }
+
+    function commonChartOptions(isPnl) {
+      return {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const v = ctx.parsed.y;
+                const prefix = (isPnl && v > 0) ? '+' : '';
+                return `${prefix}${v.toLocaleString()} 元`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: '#656d76', font: { size: 11 } }
+          },
+          y: {
+            grid: { color: '#f0f2f4' },
+            ticks: {
+              color: '#656d76',
+              font: { size: 11 },
+              callback: (v) => {
+                if (Math.abs(v) >= 10000) return `${(v / 10000).toFixed(isPnl ? 1 : 0)}萬`;
+                return v.toLocaleString();
+              }
+            }
+          }
+        }
+      };
+    }
+  </script>
+</body>
+</html>
