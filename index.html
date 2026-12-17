@@ -7,9 +7,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="資產紀錄" />
   <title>資產紀錄</title>
-  <!-- iPhone 加入主畫面圖示 (SVG Data URI) -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%23f6f7f8'/%3E%3Cg fill='none' stroke='%231f2937' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M42 44v92h96'/%3E%3Cpath d='M56 102l26-26 16 16 32-32'/%3E%3Cpath d='M110 60h20v20'/%3E%3C/g%3E%3Cg fill='%231f2937'%3E%3Crect x='60' y='110' width='16' height='26' rx='3'/%3E%3Crect x='86' y='96' width='16' height='40' rx='3'/%3E%3Crect x='112' y='80' width='16' height='56' rx='3'/%3E%3C/g%3E%3C/svg%3E" />
-  <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%23f6f7f8'/%3E%3Cg fill='none' stroke='%231f2937' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M42 44v92h96'/%3E%3Cpath d='M56 102l26-26 16 16 32-32'/%3E%3Cpath d='M110 60h20v20'/%3E%3C/g%3E%3Cg fill='%231f2937'%3E%3Crect x='60' y='110' width='16' height='26' rx='3'/%3E%3Crect x='86' y='96' width='16' height='40' rx='3'/%3E%3Crect x='112' y='80' width='16' height='56' rx='3'/%3E%3C/g%3E%3C/svg%3E" />
+  <!-- iPhone 加入主畫面圖示（由 JS Canvas 動態生成 180x180 PNG） -->
+  <link id="favicon" rel="icon" type="image/png" href="" />
+  <link id="appleIcon" rel="apple-touch-icon" sizes="180x180" href="" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -342,6 +342,74 @@
   <div id="toast"></div>
 
   <script>
+    // 用 Canvas 畫出 180x180 PNG 圖示並套用至 apple-touch-icon / favicon
+    (function generateAppIcon() {
+      const size = 180;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      // 1. 淺灰白底（對齊貓咪照護與日常記帳）
+      ctx.fillStyle = '#f6f7f8';
+      ctx.fillRect(0, 0, size, size);
+
+      const color = '#1f2937'; // 深灰藍主色
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // 2. 繪製 L 型座標軸
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(40, 44);
+      ctx.lineTo(40, 138);
+      ctx.lineTo(140, 138);
+      ctx.stroke();
+
+      // 3. 繪製三根圓角柱狀圖（由矮到高）
+      function drawBar(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h);
+        ctx.lineTo(x, y + h);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+      drawBar(56, 108, 19, 30, 4);  // 左柱
+      drawBar(85, 92, 19, 46, 4);   // 中柱
+      drawBar(114, 72, 19, 66, 4);  // 右柱
+
+      // 4. 繪製上升折線
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(52, 92);
+      ctx.lineTo(78, 68);
+      ctx.lineTo(96, 82);
+      ctx.lineTo(131, 47);
+      ctx.stroke();
+
+      // 5. 繪製箭頭頭部
+      ctx.beginPath();
+      ctx.moveTo(114, 46);
+      ctx.lineTo(134, 44);
+      ctx.lineTo(132, 64);
+      ctx.closePath();
+      ctx.fill();
+
+      // 輸出為 PNG Data URI 並寫入 head
+      const pngUrl = canvas.toDataURL('image/png');
+      const favicon = document.getElementById('favicon');
+      const appleIcon = document.getElementById('appleIcon');
+      if (favicon) favicon.href = pngUrl;
+      if (appleIcon) appleIcon.href = pngUrl;
+    })();
+
     const STORAGE_KEY_GAS_URL = 'asset_log_gas_url';
 
     let allData = [];
