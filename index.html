@@ -674,7 +674,7 @@
               color: '#656d76',
               font: { size: 11 },
               callback: (v) => {
-                if (Math.abs(v) >= 10000) return `${(v / 10000).toFixed(isPnl ? 1 : 0)}萬`;
+                if (Math.abs(v) >= 10000) return `${(v / 10000).toFixed(1)}萬`;
                 return v.toLocaleString();
               }
             }
